@@ -12,7 +12,7 @@ import {
   updateAdmin,
 } from "../services/adminService";
 
-const JWT_SECRET = process.env.JWT_SECRET || "supersecret";
+const JWT_SECRET = process.env.JWT_ACCESS_SECRET || "supersecret";
 
 // REGISTER
 export const register = async (req: Request, res: Response) => {

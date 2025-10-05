@@ -1,4 +1,4 @@
-import { query } from "../config/db";
+import { query, withTransaction } from "../config/db";
 import bcrypt from "bcryptjs";
 
 export interface AdminRegisterInput {
@@ -17,27 +17,37 @@ export interface AdminUpdateInput {
 
 // REGISTER admin
 export const registerAdmin = async (input: AdminRegisterInput) => {
-  const adminResult = await query(
-    `INSERT INTO admins (insert_date) VALUES (NOW()) RETURNING admin_id`
-  );
-  const adminId = adminResult.rows[0].admin_id;
+  return await withTransaction(async (client) => {
+    // 1. Insert into admins table
+    const adminResult = await client.query(
+      `INSERT INTO ivanovastudio.admins (insert_date) 
+       VALUES (NOW()) 
+       RETURNING admin_id`
+    );
 
-  const hashedPassword = await bcrypt.hash(input.password, 10);
+    const adminId = adminResult.rows[0].admin_id;
 
-  const detailsResult = await query(
-    `INSERT INTO admin_details (admin_id, admin_name, admin_email, admin_phone, admin_password)
-     VALUES ($1, $2, $3, $4, $5)
-     RETURNING *`,
-    [adminId, input.name, input.email, input.phone, hashedPassword]
-  );
+    // 2. Hash password
+    const hashedPassword = await bcrypt.hash(input.password, 10);
 
-  return detailsResult.rows[0];
+    // 3. Insert into admin_details
+    const detailsResult = await client.query(
+      `INSERT INTO ivanovastudio.admin_details 
+       (admin_id, admin_name, admin_email, admin_phone, admin_password)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING *`,
+      [adminId, input.name, input.email, input.phone, hashedPassword]
+    );
+
+    // Return the new admin details
+    return detailsResult.rows[0];
+  });
 };
 
 // FIND admin by email
 export const findAdminByEmail = async (email: string) => {
   const result = await query(
-    `SELECT * FROM admin_details WHERE admin_email = $1`,
+    `SELECT * FROM ivanovastudio.admin_details WHERE admin_email = $1`,
     [email]
   );
   return result.rows[0];
@@ -52,7 +62,7 @@ export const updateAdmin = async (adminId: number, input: AdminUpdateInput) => {
 
   const result = await query(
     `
-    UPDATE admin_details
+    UPDATE ivanovastudio.admin_details
     SET admin_name = COALESCE($1, admin_name),
         admin_email = COALESCE($2, admin_email),
         admin_phone = COALESCE($3, admin_phone),

@@ -1,4 +1,5 @@
-import { query } from "../config/db";
+import { PoolClient } from "pg";
+import { query, withTransaction } from "../config/db";
 
 export interface Appointment {
   customerId: number;
@@ -16,27 +17,35 @@ export interface AppointmentUpdateInput {
 
 //  CREATE APPOINTMENT
 export const addAppointment = async (input: Appointment) => {
-  const appointmentResult = await query(
-    `INSERT INTO appointments (insert_date) VALUES (NOW()) RETURNING appointment_id`
-  );
+  return await withTransaction(async (client: PoolClient) => {
+    // Insert into appointments
+    const appointmentResult = await client.query(
+      `INSERT INTO ivanovastudio.appointments (insert_date) 
+       VALUES (NOW()) 
+       RETURNING appointment_id`
+    );
 
-  const appointmentId = appointmentResult.rows[0].appointment_id;
+    const appointmentId = appointmentResult.rows[0].appointment_id;
 
-  const detailsResult = await query(
-    `
-        INSERT INTO appointments_details (appointment_id, appointment_customer_id, appointment_date, appointment_time, appointment_description)
-        VALUES ($1, $2, $3, $4, $5)
-        RETURNING *;
-        `,
-    [
-      appointmentId,
-      input.customerId,
-      input.date,
-      input.time,
-      input.description ?? null,
-    ]
-  );
-  return detailsResult.rows[0];
+    // Insert into appointments_details
+    const detailsResult = await client.query(
+      `
+      INSERT INTO ivanovastudio.appointments_details 
+        (appointment_id, appointment_customer_id, appointment_date, appointment_time, appointment_description)
+      VALUES ($1, $2, $3, $4, $5)
+      RETURNING *;
+      `,
+      [
+        appointmentId,
+        input.customerId,
+        input.date,
+        input.time,
+        input.description ?? null,
+      ]
+    );
+
+    return detailsResult.rows[0]; // ✅ if we reach here, both inserts succeed
+  });
 };
 
 // GET ALL APPOINTMENTS
@@ -53,10 +62,10 @@ export const getAllAppointments = async () => {
            cd.customer_name,
            cd.customer_email,
            cd.customer_phone
-    FROM appointments_details ad
-    JOIN appointments a ON ad.appointment_id = a.appointment_id
-    JOIN customers c ON ad.appointment_customer_id = c.customer_id
-    JOIN customer_details cd ON c.customer_id = cd.customer_id
+    FROM ivanovastudio.appointments_details ad
+    JOIN ivanovastudio.appointments a ON ad.appointment_id = a.appointment_id
+    JOIN ivanovastudio.customers c ON ad.appointment_customer_id = c.customer_id
+    JOIN ivanovastudio.customer_details cd ON c.customer_id = cd.customer_id
     ORDER BY ad.appointment_date ASC, ad.appointment_time ASC
     `
   );
@@ -77,10 +86,10 @@ export const getAppointmentById = async (appointmentDetailId: number) => {
            cd.customer_name,
            cd.customer_email,
            cd.customer_phone
-    FROM appointments_details ad
-    JOIN appointments a ON ad.appointment_id = a.appointment_id
-    JOIN customers c ON ad.appointment_customer_id = c.customer_id
-    JOIN customer_details cd ON c.customer_id = cd.customer_id
+    FROM ivanovastudio.appointments_details ad
+    JOIN ivanovastudio.appointments a ON ad.appointment_id = a.appointment_id
+    JOIN ivanovastudio.customers c ON ad.appointment_customer_id = c.customer_id
+    JOIN ivanovastudio.customer_details cd ON c.customer_id = cd.customer_id
     WHERE ad.appointment_details_id = $1
     `,
     [appointmentDetailId]
@@ -96,7 +105,7 @@ export const updateAppointment = async (
 ) => {
   const result = await query(
     `
-    UPDATE appointments_details
+    UPDATE ivanovastudio.appointments_details
     SET appointment_customer_id = COALESCE($1, appointment_customer_id),
         appointmnet_date = COALESCE($2, appointmnet_date),
         appointmnet_time = COALESCE($3, appointmnet_time),
@@ -120,7 +129,7 @@ export const updateAppointment = async (
 export const deleteAppointment = async (appointmentDetailId: number) => {
   const result = await query(
     `
-    DELETE FROM appointments_details
+    DELETE FROM ivanovastudio.appointments_details
     WHERE appointment_details_id = $1
     RETURNING *
     `,
